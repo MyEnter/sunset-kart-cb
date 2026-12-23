@@ -133,7 +133,7 @@
     horizon: [1.00, 0.54, 0.35],         // sky-dome irradiance at horizon
     bounce: [0.42, 0.27, 0.22],          // sand / road ground bounce
     fog: [0.86, 0.48, 0.40],             // atmospheric inscatter colour
-    exposure: 1.16
+    exposure: 1.22
   };
   const hexCache = new Map();
   function hexRgb(hex) {
@@ -180,7 +180,7 @@
   }
   /** Exponential atmospheric inscatter: distant objects converge to horizon haze. */
   function fogTint(c, dist) {
-    const f = 1 - Math.exp(-(dist || 0) * 0.0000115);
+    const f = 1 - Math.exp(-(dist || 0) * 0.0000085);
     if (f < .002) return c;
     const fog = ENV.fog;
     return [lerp(c[0], fog[0], f), lerp(c[1], fog[1], f), lerp(c[2], fog[2], f)];
@@ -905,8 +905,8 @@
     c.fillStyle = sky;
     c.fillRect(0, 0, W, HORIZON + 70);
     const glow = c.createRadialGradient(SUN_X, SUN_Y, 10, SUN_X, SUN_Y, 320);
-    glow.addColorStop(0, 'rgba(255,244,196,.95)');
-    glow.addColorStop(0.22, 'rgba(255,180,96,.46)');
+    glow.addColorStop(0, 'rgba(255,238,180,.68)');
+    glow.addColorStop(0.22, 'rgba(255,170,90,.34)');
     glow.addColorStop(1, 'rgba(255,120,80,0)');
     c.fillStyle = glow;
     c.fillRect(0, 0, W, HORIZON + 120);
@@ -937,8 +937,8 @@
     ctx.fillStyle = sGrad;
     ctx.beginPath(); ctx.arc(SUN_X, SUN_Y, 82, 0, Math.PI * 2); ctx.fill();
     emit(() => {
-      ctx.fillStyle = 'rgba(255,238,186,.92)';
-      ctx.beginPath(); ctx.arc(SUN_X, SUN_Y, 96, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,232,172,.62)';
+      ctx.beginPath(); ctx.arc(SUN_X, SUN_Y, 66, 0, Math.PI * 2); ctx.fill();
       // Anamorphic horizontal lens streak
       const streak = ctx.createLinearGradient(SUN_X - 480, SUN_Y, SUN_X + 480, SUN_Y);
       streak.addColorStop(0, 'rgba(255,180,110,0)');
@@ -1792,53 +1792,72 @@
       const B = rtBloom.x, Wd = rtWide.x;
       B.setTransform(1, 0, 0, 1, 0, 0);
       B.clearRect(0, 0, rtBloom.c.width, rtBloom.c.height);
-      B.filter = 'blur(3px)';
+      B.filter = 'blur(2.5px)';
       B.drawImage(rtEmit.c, 0, 0, rtBloom.c.width, rtBloom.c.height);
       B.filter = 'none';
       Wd.setTransform(1, 0, 0, 1, 0, 0);
       Wd.clearRect(0, 0, rtWide.c.width, rtWide.c.height);
-      Wd.filter = 'blur(7px)';
+      Wd.filter = 'blur(6px)';
       Wd.drawImage(rtBloom.c, 0, 0, rtWide.c.width, rtWide.c.height);
       Wd.filter = 'none';
       P.globalCompositeOperation = 'lighter';
-      P.globalAlpha = .82; P.drawImage(rtBloom.c, 0, 0, W, H);
-      P.globalAlpha = .40; P.drawImage(rtWide.c, 0, 0, W, H);
+      P.globalAlpha = .41; P.drawImage(rtBloom.c, 0, 0, W, H); // halved for crispness
+      P.globalAlpha = .20; P.drawImage(rtWide.c, 0, 0, W, H);
       P.globalCompositeOperation = 'source-over'; P.globalAlpha = 1;
     }
 
-    // Atmospheric depth of field: defocus far field near the horizon
+    // Very slight far-field atmospheric haze (keeps track, karts and palms sharp)
     if (quality === 2) {
       const D = rtDof.x, M = rtBlur.x;
       D.setTransform(1, 0, 0, 1, 0, 0);
       D.clearRect(0, 0, rtDof.c.width, rtDof.c.height);
-      D.filter = 'blur(2.6px)';
+      D.filter = 'blur(0.6px)';
       D.drawImage(rtPost.c, 0, 0, rtDof.c.width, rtDof.c.height);
       D.filter = 'none';
       M.setTransform(1, 0, 0, 1, 0, 0);
       M.clearRect(0, 0, rtBlur.c.width, rtBlur.c.height);
       M.drawImage(rtDof.c, 0, 0);
       M.globalCompositeOperation = 'destination-in';
-      const mask = M.createLinearGradient(0, HORIZON - 40, 0, HORIZON + 220);
-      mask.addColorStop(0, 'rgba(255,255,255,.9)');
-      mask.addColorStop(.45, 'rgba(255,255,255,.42)');
+      const mask = M.createLinearGradient(0, HORIZON - 20, 0, HORIZON + 90);
+      mask.addColorStop(0, 'rgba(255,255,255,.12)');
+      mask.addColorStop(.4, 'rgba(255,255,255,.04)');
       mask.addColorStop(1, 'rgba(255,255,255,0)');
       M.fillStyle = mask; M.fillRect(0, 0, rtBlur.c.width, rtBlur.c.height);
       M.globalCompositeOperation = 'source-over';
       P.drawImage(rtBlur.c, 0, 0, W, H);
+      // Whisper of warm horizon inscatter
+      const haze = P.createLinearGradient(0, HORIZON - 30, 0, HORIZON + 70);
+      haze.addColorStop(0, 'rgba(255,190,140,0)');
+      haze.addColorStop(.45, 'rgba(255,190,140,.05)');
+      haze.addColorStop(1, 'rgba(255,190,140,0)');
+      P.fillStyle = haze; P.fillRect(0, HORIZON - 30, W, 100);
     }
 
-    // Velocity-weighted radial zoom motion blur (deterministic, works in shot mode)
-    if (quality > 0 && speedRatio > .1) {
+    // Motion blur only at high speed and only near the frame edges (centre stays crisp)
+    if (quality > 0 && speedRatio > .68) {
+      const excess = (speedRatio - .68) / .32;
       T.setTransform(1, 0, 0, 1, 0, 0);
       T.clearRect(0, 0, W, H);
       T.drawImage(rtPost.c, 0, 0);
-      const cx = W / 2, cy = HORIZON + 30, k = .004 + speedRatio * .012;
-      for (let i = 1; i <= 3; i++) {
+      const cx = W / 2, cy = HORIZON + 30, k = .001 + excess * .004;
+      const M = rtBlur.x;
+      M.setTransform(1, 0, 0, 1, 0, 0);
+      M.clearRect(0, 0, rtBlur.c.width, rtBlur.c.height);
+      for (let i = 1; i <= 2; i++) {
         const s = 1 + k * i;
-        P.globalAlpha = (.15 + .1 * speedRatio) * (1 - i * .17);
-        P.drawImage(rtTmp.c, cx - cx * s, cy - cy * s, W * s, H * s);
+        M.globalAlpha = (.055 + excess * .055) * (1 - i * .25);
+        M.drawImage(rtTmp.c, (cx - cx * s) * .5, (cy - cy * s) * .5, W * s * .5, H * s * .5);
       }
-      P.globalAlpha = 1;
+      M.globalAlpha = 1;
+      M.globalCompositeOperation = 'destination-in';
+      const edge = M.createRadialGradient(rtBlur.c.width / 2, rtBlur.c.height / 2, rtBlur.c.height * .30,
+                                          rtBlur.c.width / 2, rtBlur.c.height / 2, rtBlur.c.width * .62);
+      edge.addColorStop(0, 'rgba(255,255,255,0)');
+      edge.addColorStop(.55, 'rgba(255,255,255,.35)');
+      edge.addColorStop(1, 'rgba(255,255,255,1)');
+      M.fillStyle = edge; M.fillRect(0, 0, rtBlur.c.width, rtBlur.c.height);
+      M.globalCompositeOperation = 'source-over';
+      P.drawImage(rtBlur.c, 0, 0, W, H);
     }
 
     // Subtle lens chromatic aberration at the frame edges
@@ -1848,35 +1867,35 @@
       T.drawImage(rtPost.c, 0, 0);
       P.save();
       P.globalCompositeOperation = 'screen';
-      P.globalAlpha = .032;
+      P.globalAlpha = .016;
       P.filter = 'sepia(1) saturate(5) hue-rotate(-35deg)';
-      P.drawImage(rtTmp.c, -1.8, 0);
+      P.drawImage(rtTmp.c, -1, 0);
       P.filter = 'sepia(1) saturate(5) hue-rotate(175deg)';
-      P.drawImage(rtTmp.c, 1.8, 0);
+      P.drawImage(rtTmp.c, 1, 0);
       P.restore(); P.globalAlpha = 1; P.filter = 'none';
     }
 
-    // ACES filmic tone mapping -> display (inline SVG feComponentTransfer LUT)
+    // ACES filmic tone mapping + vivid colour grade -> display
     const D = displayCtx;
     D.setTransform(DPR, 0, 0, DPR, 0, 0);
     D.globalCompositeOperation = 'source-over'; D.globalAlpha = 1;
-    D.filter = ACES_FILTER;
+    D.filter = ACES_FILTER.indexOf('url(') === 0 ? ACES_FILTER + ' saturate(1.14)' : ACES_FILTER;
     D.drawImage(rtPost.c, 0, 0, W, H);
     D.filter = 'none';
 
-    // Film grain, cinematic vignette and boost bloom flash
+    // Fine film grain, gentle vignette and boost bloom flash
     D.save();
     D.globalCompositeOperation = 'overlay';
-    D.globalAlpha = .055;
+    D.globalAlpha = .028;
     const pat = D.createPattern(rtGrain.c, 'repeat');
     if (pat) {
       D.translate((Math.sin(time * 37) * 20) | 0, (Math.cos(time * 29) * 20) | 0);
       D.fillStyle = pat; D.fillRect(-40, -40, W + 80, H + 80);
     }
     D.restore();
-    const vig = D.createRadialGradient(W / 2, H * .48, H * .34, W / 2, H * .48, W * .72);
+    const vig = D.createRadialGradient(W / 2, H * .48, H * .36, W / 2, H * .48, W * .74);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(24,10,32,.42)');
+    vig.addColorStop(1, 'rgba(24,10,32,.30)');
     D.fillStyle = vig; D.fillRect(0, 0, W, H);
     if (speedRatio > .95) {
       D.fillStyle = 'rgba(255,190,120,' + ((speedRatio - .95) * .35).toFixed(3) + ')';
